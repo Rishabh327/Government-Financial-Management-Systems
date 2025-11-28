@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Add Budget - GFMS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <style>
+        body {
+            background: #f0f4f8;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            padding-bottom: 40px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 60px auto;
+            background: white;
+            padding: 30px 35px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0, 123, 255, 0.12);
+        }
+
+        h2 {
+            color: #007bff;
+            font-weight: 700;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        select.form-select,
+        input.form-control,
+        textarea.form-control {
+            border-radius: 8px;
+            transition: border-color 0.3s ease;
+        }
+
+        select.form-select:focus,
+        input.form-control:focus,
+        textarea.form-control:focus {
+            border-color: #0056b3;
+            box-shadow: 0 0 8px rgba(0, 86, 179, 0.3);
+        }
+
+        button.btn-primary {
+            width: 100%;
+            font-weight: 600;
+            border-radius: 8px;
+            box-shadow: 0 3px 10px rgba(0, 123, 255, 0.2);
+            transition: background-color 0.3s ease;
+        }
+
+        button.btn-primary:hover {
+            background-color: #004085;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h2>Add New Budget</h2>
+        <form method="POST">
+            <div class="mb-3">
+                <label for="department" class="form-label">Department</label>
+                <select name="department" id="department" class="form-select" required>
+                    <option value="">Select Department</option>
+                    <option value="Health">Health</option>
+                    <option value="Education">Education</option>
+                    <option value="Infrastructure">Infrastructure</option>
+                    <option value="Agriculture">Agriculture</option>
+                    <option value="Finance">Finance</option>
+                    <option value="Transport">Transport</option>
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label for="amount" class="form-label">Amount (₹)</label>
+                <input type="number" step="0.01" name="amount" id="amount" class="form-control" required />
+            </div>
+
+            <div class="mb-3">
+                <label for="fiscal_year" class="form-label">Fiscal Year</label>
+                <select name="fiscal_year" id="fiscal_year" class="form-select" required>
+                    <option value="">Select Fiscal Year</option>
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <textarea name="description" id="description" class="form-control" rows="3"></textarea>
+            </div>
+
+            <div class="mb-3">
+                <label for="state_id" class="form-label">State</label>
+                <select name="state_id" id="state_id" class="form-select" required>
+                    <option value="">Select State</option>
+                    {% for state in states %}
+                        <option value="{{ state[0] }}">{{ state[1] }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label for="city_id" class="form-label">City</label>
+                <select name="city_id" id="city_id" class="form-select" required>
+                    <option value="">Select City</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Add Budget</button>
+        </form>
+    </div>
+
+    <script>
+        // Populate Fiscal Year dropdown with last 5 years
+        const fiscalSelect = document.getElementById('fiscal_year');
+        const currentYear = new Date().getFullYear();
+        for (let i = 0; i < 5; i++) {
+            let start = currentYear - i - 1;
+            let end = currentYear - i;
+            let fy = `${start}-${end}`;
+            let option = document.createElement('option');
+            option.value = fy;
+            option.text = fy;
+            fiscalSelect.appendChild(option);
+        }
+
+        // AJAX: Load cities when state changes
+        $('#state_id').on('change', function () {
+            let stateId = $(this).val();
+            let citySelect = $('#city_id');
+            citySelect.empty();
+            citySelect.append('<option value="">Select City</option>');
+
+            if (stateId) {
+                $.ajax({
+                    url: '/get_cities/' + stateId,
+                    type: 'GET',
+                    success: function (response) {
+                        if (response.length > 0) {
+                            response.forEach(function (city) {
+                                // Adjust keys based on JSON structure returned
+                                citySelect.append('<option value="' + city.id + '">' + city.name + '</option>');
+                            });
+                        } else {
+                            citySelect.append('<option value="">No cities available</option>');
+                        }
+                    },
+                    error: function () {
+                        alert('Error fetching cities.');
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+
+</html>

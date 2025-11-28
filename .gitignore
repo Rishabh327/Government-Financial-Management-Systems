@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+env/
+.venv/
+.venv*/
+venv/
+venv*/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtualenv & IDEs
+.Python
+.env
+.env.*
+.idea/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln
+*.db
+
+# Misc
+.DS_Store
+*.log
+*.sqlite3
+instance/
+uploads/
+
+# Secrets
+*.key
+*.pem
+credentials.json
