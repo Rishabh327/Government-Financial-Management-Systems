@@ -149,6 +149,7 @@
                         }}</option>
                     {% endfor %}
                 </select>
+                <div id="city-load-error" class="form-text text-danger"></div>
             </div>
             <div class="col-md-4 align-self-end d-flex gap-2">
                 <button type="submit" class="btn btn-primary">Filter Budgets</button>
@@ -202,17 +203,25 @@
 
     <script>
         $(document).ready(function () {
+            const citiesUrlTemplate = "{{ url_for('get_cities', state_id=0) }}";
             $('#state_id').change(function () {
                 var stateId = $(this).val();
+                var cityError = $('#city-load-error');
+                cityError.text('');
                 $('#city_id').html('<option value="">Loading...</option>');
                 if (stateId) {
-                    $.getJSON('/get_cities/' + stateId, function (data) {
-                        var cityOptions = '<option value="">Select City</option>';
-                        $.each(data, function (index, city) {
-                            cityOptions += '<option value="' + city.id + '">' + city.name + '</option>';
+                    $.getJSON(citiesUrlTemplate.replace('0', stateId))
+                        .done(function (data) {
+                            var cityOptions = '<option value="">Select City</option>';
+                            $.each(data, function (index, city) {
+                                cityOptions += '<option value="' + city.id + '">' + city.name + '</option>';
+                            });
+                            $('#city_id').html(cityOptions);
+                        })
+                        .fail(function () {
+                            $('#city_id').html('<option value="">Select City</option>');
+                            cityError.text('Unable to load cities right now. Please try again.');
                         });
-                        $('#city_id').html(cityOptions);
-                    });
                 } else {
                     $('#city_id').html('<option value="">Select City</option>');
                 }
