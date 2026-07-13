@@ -113,6 +113,7 @@
                 <select name="city_id" id="city_id" class="form-select" required>
                     <option value="">Select City</option>
                 </select>
+                <div id="city-load-error" class="form-text text-danger"></div>
             </div>
 
             <button type="submit" class="btn btn-primary">Add Budget</button>
@@ -134,15 +135,18 @@
         }
 
         // AJAX: Load cities when state changes
+        const citiesUrlTemplate = "{{ url_for('get_cities', state_id=0) }}";
         $('#state_id').on('change', function () {
             let stateId = $(this).val();
             let citySelect = $('#city_id');
+            let cityError = $('#city-load-error');
             citySelect.empty();
             citySelect.append('<option value="">Select City</option>');
+            cityError.text('');
 
             if (stateId) {
                 $.ajax({
-                    url: '/get_cities/' + stateId,
+                    url: citiesUrlTemplate.replace('0', stateId),
                     type: 'GET',
                     success: function (response) {
                         if (response.length > 0) {
@@ -155,7 +159,7 @@
                         }
                     },
                     error: function () {
-                        alert('Error fetching cities.');
+                        cityError.text('Unable to load cities right now. Please try again.');
                     }
                 });
             }

@@ -73,7 +73,7 @@
         {% endif %}
         {% endwith %}
 
-        <form method="POST" action="/register">
+        <form method="POST" action="{{ url_for('register') }}">
             <div class="mb-3">
                 <label for="username" class="form-label">Username</label>
                 <input type="text" id="username" name="username" class="form-control" required>

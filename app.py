@@ -1,20 +1,41 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
-from flask_mysqldb import MySQL
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, g
 from flask_bcrypt import Bcrypt
-from flask_mysqldb import MySQL
+import mysql.connector as mysql_connector
 import re  # <-- Needed for password validation
+import os
 
 app = Flask(__name__)
-app.secret_key = 'your_secret_key'
+app.secret_key = os.getenv('SECRET_KEY', 'dev-secret-key-change-me')
 
-# MySQL Configuration
-app.config['MYSQL_HOST'] = 'localhost'
-app.config['MYSQL_USER'] = 'root'
-app.config['MYSQL_PASSWORD'] = 'rishabh'
-app.config['MYSQL_DB'] = 'gfms'
+DB_CONFIG = {
+    'host': os.getenv('MYSQL_HOST', 'localhost'),
+    'user': os.getenv('MYSQL_USER', 'root'),
+    'password': os.getenv('MYSQL_PASSWORD', ''),
+    'database': os.getenv('MYSQL_DB', 'gfms'),
+    'port': int(os.getenv('MYSQL_PORT', '3306')),
+}
 
-mysql = MySQL(app)
+
+class MySQLCompat:
+    @property
+    def connection(self):
+        if 'db_connection' not in g or not g.db_connection.is_connected():
+            g.db_connection = mysql_connector.connect(**DB_CONFIG)
+        return g.db_connection
+
+    def connect(self):
+        return mysql_connector.connect(**DB_CONFIG)
+
+
+mysql = MySQLCompat()
 bcrypt = Bcrypt(app)
+
+
+@app.teardown_appcontext
+def close_db_connection(exception):
+    conn = g.pop('db_connection', None)
+    if conn is not None and conn.is_connected():
+        conn.close()
 
 # ---------------------- PASSWORD VALIDATION FUNCTION ---------------------- #
 
@@ -54,11 +75,12 @@ def register():
         hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
 
         try:
-            with mysql.connection.cursor() as cur:
-                cur.execute("INSERT INTO users (username, password) VALUES (%s, %s)", (username, hashed_password))
-                mysql.connection.commit()
-                flash('Registration successful. Please log in.', 'success')
-                return redirect(url_for('login'))
+            cur = mysql.connection.cursor()
+            cur.execute("INSERT INTO users (username, password) VALUES (%s, %s)", (username, hashed_password))
+            mysql.connection.commit()
+            cur.close()
+            flash('Registration successful. Please log in.', 'success')
+            return redirect(url_for('login'))
         except:
             flash('Username already exists or another error occurred.', 'danger')
 
@@ -70,9 +92,10 @@ def login():
         username = request.form['username']
         password_candidate = request.form['password']
 
-        with mysql.connection.cursor() as cur:
-            cur.execute("SELECT * FROM users WHERE username = %s", [username])
-            user = cur.fetchone()
+        cur = mysql.connection.cursor()
+        cur.execute("SELECT * FROM users WHERE username = %s", [username])
+        user = cur.fetchone()
+        cur.close()
 
         if user is None:
             flash('User not found.', 'danger')
@@ -139,9 +162,10 @@ def logout():
 def dashboard():
     if 'loggedin' in session:
         username = session['username']
-        with mysql.connection.cursor() as cur:
-            cur.execute("SELECT * FROM users WHERE username = %s", [username])
-            user = cur.fetchone()
+        cur = mysql.connection.cursor()
+        cur.execute("SELECT * FROM users WHERE username = %s", [username])
+        user = cur.fetchone()
+        cur.close()
 
         if user:
             return render_template('dashboard.html', username=user[1])
@@ -312,24 +336,26 @@ def edit_budget(budget_id):
         flash('Please log in to access this page.', 'warning')
         return redirect(url_for('login'))
 
-    with mysql.connection.cursor() as cur:
-        if request.method == 'POST':
-            department = request.form['department']
-            amount = request.form['amount']
-            fiscal_year = request.form['fiscal_year']
-            description = request.form['description']
+    cur = mysql.connection.cursor()
+    if request.method == 'POST':
+        department = request.form['department']
+        amount = request.form['amount']
+        fiscal_year = request.form['fiscal_year']
+        description = request.form['description']
 
-            cur.execute('''
-                UPDATE budgets
-                SET department = %s, amount = %s, fiscal_year = %s, description = %s
-                WHERE id = %s
-            ''', (department, amount, fiscal_year, description, budget_id))
-            mysql.connection.commit()
-            flash('Budget updated successfully!', 'success')
-            return redirect(url_for('view_budgets'))
+        cur.execute('''
+            UPDATE budgets
+            SET department = %s, amount = %s, fiscal_year = %s, description = %s
+            WHERE id = %s
+        ''', (department, amount, fiscal_year, description, budget_id))
+        mysql.connection.commit()
+        cur.close()
+        flash('Budget updated successfully!', 'success')
+        return redirect(url_for('view_budgets'))
 
-        cur.execute('SELECT * FROM budgets WHERE id = %s', (budget_id,))
-        budget = cur.fetchone()
+    cur.execute('SELECT * FROM budgets WHERE id = %s', (budget_id,))
+    budget = cur.fetchone()
+    cur.close()
 
     if budget:
         return render_template('edit_budget.html', budget=budget)
@@ -342,50 +368,61 @@ def delete_budget(budget_id):
         flash('Please log in to perform this action.', 'warning')
         return redirect(url_for('login'))
 
-    with mysql.connection.cursor() as cur:
-        cur.execute('DELETE FROM budgets WHERE id = %s', (budget_id,))
-        mysql.connection.commit()
+    cur = mysql.connection.cursor()
+    cur.execute('DELETE FROM budgets WHERE id = %s', (budget_id,))
+    mysql.connection.commit()
+    cur.close()
 
     flash('Budget deleted successfully!', 'info')
     return redirect(url_for('view_budgets'))
 
 @app.route('/budget/<int:budget_id>')
 def budget_detail(budget_id):
-    with mysql.connection.cursor() as cur:
-        # Fetch budget details
-        cur.execute("""
-            SELECT b.id, b.department, b.amount, b.fiscal_year, b.description, s.name as state_name, c.name as city_name
-            FROM budgets b
-            JOIN states s ON b.state_id = s.id
-            JOIN cities c ON b.city_id = c.id
-            WHERE b.id = %s
-        """, (budget_id,))
-        budget = cur.fetchone()
+    cur = mysql.connection.cursor()
+    # Fetch budget details
+    cur.execute("""
+        SELECT b.id, b.department, b.amount, b.fiscal_year, b.description, s.name as state_name, c.name as city_name
+        FROM budgets b
+        JOIN states s ON b.state_id = s.id
+        JOIN cities c ON b.city_id = c.id
+        WHERE b.id = %s
+    """, (budget_id,))
+    budget = cur.fetchone()
 
-        if not budget:
-            flash("Budget not found.", "danger")
-            return redirect(url_for('view_budgets'))
+    if not budget:
+        cur.close()
+        flash("Budget not found.", "danger")
+        return redirect(url_for('view_budgets'))
 
-        # Fetch transactions for this budget
-        cur.execute("SELECT id, purpose, amount, date FROM transactions WHERE budget_id = %s", (budget_id,))
-        transactions = cur.fetchall()
+    # Fetch transactions for this budget
+    cur.execute("SELECT id, purpose, amount, date FROM transactions WHERE budget_id = %s", (budget_id,))
+    transactions = cur.fetchall()
+    cur.close()
 
     return render_template("budget_detail.html", budget=budget, transactions=transactions)
 
 
 @app.route('/get_cities/<int:state_id>')
+@app.route('/api/get_cities/<int:state_id>')
 def get_cities(state_id):
-    cursor = mysql.connection.cursor()
-    cursor.execute("SELECT id, name FROM cities WHERE state_id = %s", (state_id,))
-    city_data = cursor.fetchall()
-    cursor.close()
+    try:
+        cursor = mysql.connection.cursor()
+        cursor.execute("SELECT id, name FROM cities WHERE state_id = %s", (state_id,))
+        city_data = cursor.fetchall()
+        cursor.close()
 
-    # Convert tuple list to list of dictionaries
-    cities = [{'id': c[0], 'name': c[1]} for c in city_data]
-    return jsonify(cities)
+        # Convert tuple list to list of dictionaries
+        cities = [{'id': c[0], 'name': c[1]} for c in city_data]
+        return jsonify(cities)
+    except mysql_connector.Error:
+        return jsonify({'error': 'Unable to load cities right now. Please try again.'}), 500
 
 
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(
+        host='0.0.0.0',
+        port=int(os.getenv('PORT', '5000')),
+        debug=os.getenv('FLASK_DEBUG', 'false').lower() == 'true'
+    )
